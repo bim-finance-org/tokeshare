@@ -212,10 +212,13 @@ describe('relayTransfer', () => {
     it('rejects a source domain that differs from the registered one', () =>
       rejected(buildMessage({ sourceDomain: 7 }), /source domain 7/));
 
-    it('rejects a source chain that is no longer enabled', async () => {
+    it('holds, without failing it, a transfer whose source chain is not enabled on this process', async () => {
       deps = makeDeps({ enabledSourceDomains: vi.fn(() => [7]) });
       const outcome = await run(transfer(), deps);
-      expect(outcome).toMatchObject({ status: 'failed', detail: 'rejected' });
+      expect(outcome).toMatchObject({ status: 'burned', detail: 'error' });
+      expect(outcome.error).toMatch(/Source domain 6 is not enabled/);
+      expect(written(deps)).toEqual({ lastError: expect.stringMatching(/not enabled/) });
+      expect(deps.isNonceUsed).not.toHaveBeenCalled();
       expect(deps.mint).not.toHaveBeenCalled();
     });
 

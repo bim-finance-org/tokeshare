@@ -181,6 +181,11 @@ export async function relayTransfer(
 
     // ---- 2. verify before trusting anything in it ---------------------------
     const sourceDomains = deps.enabledSourceDomains(network).filter((domain) => domain === transfer.sourceDomain);
+    // A configuration matter, not a verdict on the burn: hold the transfer
+    // (no attempt counted) until the chain is enabled on this process again.
+    if (sourceDomains.length === 0) {
+      throw new Error(`Source domain ${transfer.sourceDomain} is not enabled here (NEXT_PUBLIC_CCTP_CHAINS)`);
+    }
     const candidates: Deliverable[] = [];
     let rejection = 'no attested message matches this transfer';
     for (const entry of attested) {
