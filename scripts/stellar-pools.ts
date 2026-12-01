@@ -9,6 +9,9 @@
 //   npm run stellar:pools -- aquarius-init              router.init_standard_pool (pays the AQUA fee, returns the pool address)
 //   npm run stellar:pools -- allow <C…>                 token.allow_user (the new Aquarius pool)
 //   npm run stellar:pools -- aquarius-deposit           router.deposit
+//   npm run stellar:pools -- swap <soroswap|aquarius> <buy|sell> <amount>
+//                                                       test swap by the operator: `buy` spends <amount> USDC,
+//                                                       `sell` sells <amount> shares
 //
 // Options:
 //   --yes              actually send the transaction. Without it every command only simulates and prints.
@@ -78,7 +81,13 @@ const fmt = (stroops: bigint) => stroopsToUnits(stroops);
 /** JSON for the console: bigints as decimal strings, byte arrays as hex. */
 const show = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
-    typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('hex') : v,
+    typeof v === 'bigint'
+      ? v.toString()
+      : v instanceof Uint8Array
+        ? Buffer.from(v).toString('hex')
+        : v && v.type === 'Buffer' && Array.isArray(v.data)
+          ? Buffer.from(v.data).toString('hex')
+          : v,
   );
 
 // ---- contract calls --------------------------------------------------------
@@ -470,6 +479,53 @@ async function aquariusDeposit() {
   });
 }
 
+/**
+ * A small swap by the operator, to prove a pool trades in both directions.
+ * The first pass reads the output; the real call refuses 1 % less.
+ */
+async function swap() {
+  const [venue, side, amountArg] = argv.slice(1);
+  if ((venue !== 'soroswap' && venue !== 'aquarius') || (side !== 'buy' && side !== 'sell') || !amountArg) {
+    throw new Error('usage: swap <soroswap|aquarius> <buy|sell> <amount>');
+  }
+  const amountIn = unitsToStroops(amountArg);
+  const [tokenIn, tokenOut] =
+    side === 'buy' ? [profile.pay.sacId, asset!.tokenId] : [asset!.tokenId, profile.pay.sacId];
+  const [inLabel, outLabel] = side === 'buy' ? ['USDC', asset!.symbol] : [asset!.symbol, 'USDC'];
+  const label = (out: bigint) => `${venue}: ${fmt(amountIn)} ${inLabel} → ${fmt(out)} ${outLabel}`;
+
+  if (venue === 'soroswap') {
+    const args = {
+      amount_in: amountIn,
+      amount_out_min: 0n,
+      path: [tokenIn, tokenOut],
+      to: operator,
+      deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+    };
+    const amounts = (await simulate(soroswap!.routerAddress, 'swap_exact_tokens_for_tokens', args)).value as bigint[];
+    const out = amounts[amounts.length - 1];
+    await execute(label(out), soroswap!.routerAddress, 'swap_exact_tokens_for_tokens', {
+      ...args,
+      amount_out_min: (out * 99n) / 100n,
+    });
+    return;
+  }
+
+  const pools = await aquariusPools();
+  if (pools.length !== 1) throw new Error(`Expected exactly one Aquarius pool for the pair, found ${pools.length}`);
+  const args = {
+    user: operator,
+    tokens: sortedTokens(),
+    token_in: tokenIn,
+    token_out: tokenOut,
+    pool_index: pools[0].index,
+    in_amount: amountIn,
+    out_min: 0n,
+  };
+  const out = (await simulate(aquarius!.routerAddress, 'swap', args)).value as bigint;
+  await execute(label(out), aquarius!.routerAddress, 'swap', { ...args, out_min: (out * 99n) / 100n });
+}
+
 const COMMANDS: Record<string, () => Promise<void>> = {
   status,
   'withdraw-shares': withdrawShares,
@@ -479,6 +535,7 @@ const COMMANDS: Record<string, () => Promise<void>> = {
   'aquarius-init': aquariusInit,
   allow,
   'aquarius-deposit': aquariusDeposit,
+  swap,
 };
 
 async function main(): Promise<void> {
