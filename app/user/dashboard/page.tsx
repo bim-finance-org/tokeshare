@@ -12,6 +12,7 @@ import { useStellarAccount } from '@/context/StellarContext';
 import StellarDistributionsPanel from '@/components/features/stellar/StellarDistributionsPanel';
 import StellarRampPanel from '@/components/features/stellar/StellarRampPanel';
 import AlfredOfframpPanel from '@/components/features/stellar/AlfredOfframpPanel';
+import CctpBridgePanel from '@/components/features/stellar/CctpBridgePanel';
 import type { AssetData } from '@/interfaces/AssetData';
 
 // Allocation colours, assigned to holdings by descending value.
@@ -208,6 +209,9 @@ export default function Page() {
 
         {/* Stellar revenue distributions (renders only when there is data) */}
         <StellarDistributionsPanel />
+
+        {/* USDC from Base/Polygon to Stellar via Circle CCTP (hidden unless enabled) */}
+        <CctpBridgePanel />
 
         {/* Cash-in / cash-out via the SEP-24 ramp anchor (MoneyGram) */}
         <StellarRampPanel />
