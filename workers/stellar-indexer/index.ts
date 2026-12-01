@@ -26,6 +26,7 @@ import { advanceCctpTransfers, type CctpSyncResult } from '@/lib/cctp/transfers'
 import { prisma } from '@/lib/prisma';
 import { syncActiveRounds } from '@/lib/stellar-rounds';
 import { buildWatched, pollNetwork, type PollStats } from './ingest';
+import { isTtlKeeperEnabled, runTtlPass, TTL_CHECK_MS, type TtlKeeperState } from './ttl-keeper';
 import { errorMessage } from '@/lib/error-message';
 
 const POLL_MS = (Number(process.env.STELLAR_INDEXER_POLL_MINUTES) || 30) * 60_000;
@@ -47,6 +48,8 @@ const state = {
   networks: {} as Record<string, NetworkHealth>,
   sdpSync: null as { at: string; synced: number; errors: string[] } | null,
   cctpSync: null as ({ at: string } & CctpSyncResult) | null,
+  /** Last contract-rent pass (ttl-keeper.ts). Reported, never a reason for a 503. */
+  ttl: null as TtlKeeperState | null,
 };
 
 async function pollAll(): Promise<void> {
@@ -154,6 +157,17 @@ async function main(): Promise<void> {
       for (;;) {
         await syncCctp();
         await new Promise((resolve) => setTimeout(resolve, CCTP_SYNC_MS));
+      }
+    })();
+  }
+
+  // Contract rent, about once a day: keeps every contract above 30 days of
+  // TTL so that no investor transaction ever pays a top-up or a restore.
+  if (isTtlKeeperEnabled()) {
+    void (async () => {
+      for (;;) {
+        state.ttl = await runTtlPass();
+        await new Promise((resolve) => setTimeout(resolve, TTL_CHECK_MS));
       }
     })();
   }
