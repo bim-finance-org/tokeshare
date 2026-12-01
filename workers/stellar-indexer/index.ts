@@ -24,6 +24,7 @@
 import { createServer } from 'node:http';
 import { advanceCctpTransfers, type CctpSyncResult } from '@/lib/cctp/transfers';
 import { prisma } from '@/lib/prisma';
+import { recordDailyMetrics } from '@/lib/stellar-metrics';
 import { syncActiveRounds } from '@/lib/stellar-rounds';
 import { buildWatched, pollNetwork, type PollStats } from './ingest';
 import { isTtlKeeperEnabled, runTtlPass, TTL_CHECK_MS, type TtlKeeperState } from './ttl-keeper';
@@ -109,6 +110,18 @@ async function syncCctp(): Promise<void> {
   }
 }
 
+/**
+ * Today's row of the public metrics history, rewritten after every pass so it
+ * ends on the day's closing values. A failure only costs one data point.
+ */
+async function snapshotMetrics(): Promise<void> {
+  try {
+    await recordDailyMetrics();
+  } catch (error) {
+    console.error('[indexer][metrics] daily snapshot failed:', errorMessage(error));
+  }
+}
+
 /** Healthy = every network polled successfully within the lag budget. */
 function healthy(): boolean {
   if (!state.lastPollAt) return Date.now() - Date.parse(state.startedAt) < MAX_LAG_MS; // still starting
@@ -174,6 +187,7 @@ async function main(): Promise<void> {
 
   for (;;) {
     await pollAll();
+    await snapshotMetrics();
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 }

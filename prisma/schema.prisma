@@ -251,9 +251,9 @@ model AlfredCustomer {
   customerId          String
   email               String
   /// Alfred customer status; only ACTIVE can move money.
-  status              String   @default("NOT_STARTED")
+  status              String    @default("NOT_STARTED")
   /// Every required endorsement APPROVED, provider side included.
-  endorsementsReady   Boolean  @default(false)
+  endorsementsReady   Boolean   @default(false)
   linkedAccountId     String?
   linkedAccountLast4  String?
   /// Alfred relationship_status; payouts need VERIFIED.
@@ -264,8 +264,8 @@ model AlfredCustomer {
   kycUrlSetAt         DateTime?
   /// When the operator alert for this new customer went out; null = not sent.
   adminNotifiedAt     DateTime?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@id([network, address, corridor])
   @@index([customerId])
@@ -310,4 +310,22 @@ model CctpTransfer {
   @@unique([stellarNetwork, sourceDomain, burnTxHash])
   @@index([recipient])
   @@index([status])
+}
+
+/// One row per network and UTC day: the published ecosystem metrics at the end
+/// of that day (lib/stellar-metrics.ts). Written by the indexer worker, which
+/// overwrites today's row on every pass. Amounts are USDC stroops; volume,
+/// transactions and distributed are running totals, not daily deltas.
+model StellarMetricDaily {
+  network        String
+  day            DateTime @db.Date
+  tvl            BigInt
+  tokenizedValue BigInt
+  holders        Int
+  transactions   Int
+  volume         BigInt
+  distributed    BigInt
+  updatedAt      DateTime @updatedAt
+
+  @@id([network, day])
 }

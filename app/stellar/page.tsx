@@ -34,6 +34,17 @@ export default function StellarMarketplacePage() {
             <StellarAssetCard key={asset.slug} asset={asset} />
           ))}
         </div>
+
+        <p className="text-sm text-gray-500">
+          Value locked, holders and volume are published live on the{' '}
+          <Link
+            href={'/stellar/metrics' as Route}
+            className="font-medium text-color4 underline-offset-2 hover:underline"
+          >
+            ecosystem metrics
+          </Link>{' '}
+          page.
+        </p>
       </div>
     </div>
   );
