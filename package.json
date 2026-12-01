@@ -19,6 +19,7 @@
     "indexer:seed": "tsx workers/stellar-indexer/seed.ts",
     "sdp:secrets": "tsx scripts/sdp-secrets.ts",
     "alfred": "tsx --env-file=.env.local scripts/alfred.ts",
+    "cctp": "tsx --env-file=.env.local scripts/cctp.ts",
     "stellar:ttl": "tsx --env-file=.env.local scripts/stellar-ttl.ts"
   },
   "dependencies": {

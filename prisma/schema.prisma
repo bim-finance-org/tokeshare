@@ -271,3 +271,43 @@ model AlfredCustomer {
   @@index([customerId])
   @@index([linkedAccountId])
 }
+
+/// One CCTP V2 transfer of USDC from an EVM chain to Stellar: burned on the
+/// source chain by the user, minted on Stellar by our relay calling
+/// `CctpForwarder.mint_and_forward` with the fee sponsor (lib/cctp/relay.ts).
+///
+/// Every value is derived by the server from the burn itself (the source
+/// transaction, then Circle's attested message) — never taken from the
+/// browser. Rows survive a closed tab: the indexer worker advances them.
+model CctpTransfer {
+  id             String   @id @default(cuid())
+  /// Stellar network the USDC is minted on: testnet | mainnet
+  stellarNetwork String
+  /// config/cctp.ts chain key: base | polygon
+  sourceChain    String
+  /// CCTP domain of the source chain (Base 6, Polygon 7).
+  sourceDomain   Int
+  /// Source-chain burn transaction, lowercase 0x hash.
+  burnTxHash     String
+  /// EVM account that called depositForBurnWithHook.
+  evmSender      String
+  /// Stellar recipient named in the hook data (G…, M… or C…).
+  recipient      String
+  /// Burned amount in 6-decimals units (Stellar mints ×10, 7 decimals).
+  amount         BigInt
+  /// burned | attested | needs_trustline | minting | minted | failed
+  status         String   @default("burned")
+  /// Stellar transaction that minted and forwarded the USDC, when ours.
+  mintTxHash     String?
+  /// Last error raised while relaying (cleared on success).
+  lastError      String?
+  /// Failed relay attempts so far (drives the worker's back-off and cap).
+  attempts       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Base and Base Sepolia share domain 6, hence the network in the key.
+  @@unique([stellarNetwork, sourceDomain, burnTxHash])
+  @@index([recipient])
+  @@index([status])
+}

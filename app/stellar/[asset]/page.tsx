@@ -7,6 +7,7 @@ import { STELLAR_ASSETS, getStellarAsset } from '@/config/stellar-assets';
 import StellarSwap from '@/components/features/stellar/StellarSwap';
 import StellarAssetHeader from '@/components/features/stellar/StellarAssetHeader';
 import StellarAssetDistributions from '@/components/features/stellar/StellarAssetDistributions';
+import CctpBridgePanel from '@/components/features/stellar/CctpBridgePanel';
 
 export function generateStaticParams() {
   return STELLAR_ASSETS.map((a) => ({ asset: a.slug }));
@@ -46,6 +47,9 @@ export default async function StellarAssetPage({ params }: { params: Promise<{ a
 
         {/* Swap sits right under the header, like the token pages. */}
         <StellarSwap asset={asset} />
+
+        {/* Fund the purchase with USDC held on Base/Polygon — hidden unless enabled for this network. */}
+        <CctpBridgePanel network={asset.network} />
       </div>
 
       {/* Asset details */}
