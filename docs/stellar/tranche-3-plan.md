@@ -429,6 +429,19 @@ Aquarius, dans cet ordre :
 Puis : adresses consignées dans `config/stellar-assets.ts`, dans
 `STELLAR_SNAPSHOT_EXCLUDE` en attendant le déploiement, et dans la documentation.
 
+**Exécution du 2026-12-01** (`npm run stellar:pools`, script `scripts/stellar-pools.ts`) :
+
+| Étape | Transaction |
+|---|---|
+| Trustline AQUA et réclamation de 327 696,916 AQUA envoyés avant la trustline | `e5b2fd1e8b60608be802fd47240f38e2f8bc8b12c059d66630021d66b0c0999c` |
+| `sale.withdraw_tres` : 2 parts vers l'opérateur | `bcbdd889c52f2f6cbfc6751535d9240f22c15ef4d7073b283b43d16eee422bb4` |
+| Soroswap `add_liquidity` : 1 part + 50 USDC, crée la paire `CB2EDQIP…7YFD` | `d9eab28933c7cdaff16e720732fe0a72f88cca6bf6f8c3a9c66fbb661ec30212` |
+| Aquarius `init_standard_pool` : 300 000 AQUA payés, pool `CAEQUO3IEET7ETQKNTJBOM56YVBCJGEJRMMGDL3P57AIF2L2MVAOVS5N` | `d20088827cc2a46547965a8a00e6fc329312a0a0c78a396558b0bb39aed090b3` |
+| `token.allow_user(pool Aquarius)` | `3222469580d93f4e5845b1dcf9609a3a1a0a5d4cace235824fd16f906bedce2e` |
+
+Reste : `router.deposit` chez Aquarius (1 part + 50 USDC), une fois le registre
+`venues` déployé sur le site et sur le worker, puis les échanges de test.
+
 Critères d'acceptation : les deux pools visibles sur stellar.expert avec leurs
 réserves ; un échange réussi par pool ; un échange vers une adresse non
 autorisée échoue avec `#113`.

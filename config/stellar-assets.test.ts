@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { StrKey } from '@stellar/stellar-sdk';
 import {
   STELLAR_ASSETS,
@@ -9,44 +9,26 @@ import {
   type StellarAsset,
 } from './stellar-assets';
 
-const AQUARIUS_POOL_ENV = 'NEXT_PUBLIC_STELLAR_MAINNET_TFW001_AQUARIUS_POOL';
 const SOROSWAP_PAIR = 'CB2EDQIP6FF7YDXEE46DALBCSXPQ2AWOAVW6GRQ4YR3CN7QJQ3WX7YFD';
 const SOROSWAP_ROUTER = 'CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH';
 const AQUARIUS_ROUTER = 'CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK';
+const AQUARIUS_POOL = 'CAEQUO3IEET7ETQKNTJBOM56YVBCJGEJRMMGDL3P57AIF2L2MVAOVS5N';
 
 const contract = (byte: number) => StrKey.encodeContract(Buffer.alloc(32, byte));
 
 const withVenues = (venues: StellarAsset['venues']): StellarAsset => ({ ...getStellarAsset('tfw001')!, venues });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.resetModules();
-});
-
 describe('venues registry', () => {
-  it('lists the Soroswap pair and the Aquarius router for TFW_001 while the Aquarius pool does not exist', async () => {
-    vi.stubEnv(AQUARIUS_POOL_ENV, '');
-    vi.resetModules();
-    const registry = await import('./stellar-assets');
-    const tfw = registry.getStellarAsset('tfw001')!;
+  it('lists the Soroswap pair, the Aquarius pool and the Aquarius router for TFW_001', () => {
+    const tfw = getStellarAsset('tfw001')!;
 
-    expect(registry.getVenueAddresses(tfw)).toEqual([SOROSWAP_PAIR, AQUARIUS_ROUTER]);
-    expect(registry.getVenueSlots(tfw)).toEqual([
+    expect(getVenueAddresses(tfw)).toEqual([SOROSWAP_PAIR, AQUARIUS_POOL, AQUARIUS_ROUTER]);
+    expect(getVenueSlots(tfw)).toEqual([
       { venue: 'soroswap', role: 'pool', label: 'Soroswap pool', address: SOROSWAP_PAIR },
-      { venue: 'aquarius', role: 'pool', label: 'Aquarius pool', address: '' },
+      { venue: 'aquarius', role: 'pool', label: 'Aquarius pool', address: AQUARIUS_POOL },
       { venue: 'aquarius', role: 'router', label: 'Aquarius router', address: AQUARIUS_ROUTER },
     ]);
-  });
-
-  it('adds the Aquarius pool once its address is configured', async () => {
-    const pool = contract(7);
-    vi.stubEnv(AQUARIUS_POOL_ENV, ` ${pool} `);
-    vi.resetModules();
-    const registry = await import('./stellar-assets');
-    const tfw = registry.getStellarAsset('tfw001')!;
-
-    expect(registry.getVenueAddresses(tfw)).toEqual([SOROSWAP_PAIR, pool, AQUARIUS_ROUTER]);
-    expect(registry.isVenueAddress(tfw, pool)).toBe(true);
+    expect(isVenueAddress(tfw, AQUARIUS_POOL)).toBe(true);
   });
 
   it('never treats a router that does not hold tokens as a venue address', () => {
