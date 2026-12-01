@@ -35,7 +35,7 @@ export const METRIC_DEFINITIONS = {
   holders:
     'Distinct addresses holding a positive balance of at least one asset, excluding the sale contracts, the operator account and liquidity pools.',
   transactions:
-    'On-chain operations indexed by the platform: primary purchases and buybacks, revenue payments to holders, USDC bridged in with CCTP, and completed fiat deposits and withdrawals.',
+    'On-chain operations indexed by the platform: primary purchases and buybacks, revenue payments to holders, USDC bridged in with CCTP, and bank payouts completed through alfredpay.',
   volume: 'USDC that changed hands in purchases and buybacks of shares.',
   distributed:
     'USDC of revenue paid to holders, through the Stellar Disbursement Platform or the distributor contract.',
@@ -63,7 +63,7 @@ export interface MetricsInput {
   payments: { assetSlug: string; amount: bigint }[];
   /** CCTP transfers minted on Stellar; amounts in 6-decimals USDC units. */
   bridged: { amount: bigint }[];
-  /** Completed fiat ramp operations, amounts already in USDC stroops. */
+  /** Completed, server-verified fiat operations, amounts already in USDC stroops. */
   ramps: { direction: string; usdc: bigint }[];
 }
 
@@ -251,6 +251,17 @@ async function sharePrice(asset: StellarAsset): Promise<bigint> {
   return unitsToStroops(String(asset.priceHintUsdc ?? 0));
 }
 
+/**
+ * Ramp rows a public figure may count: completed alfredpay payouts. A payout
+ * row is written by the server from an alfredpay quote (it is the only kind
+ * that carries a payout currency) and completed from alfredpay's own status.
+ */
+export const VERIFIED_RAMP_FILTER = {
+  provider: 'alfred',
+  payoutCurrency: { not: null },
+  completedAt: { not: null },
+} as const;
+
 const toStroops = (value: string | null): bigint => {
   if (!value) return 0n;
   try {
@@ -288,8 +299,12 @@ export async function loadMetricsInput(): Promise<MetricsInput> {
       where: { stellarNetwork: METRICS_NETWORK, status: 'minted' },
       select: { amount: true },
     }),
+    // Only fiat operations the server itself verified: alfredpay payouts, whose
+    // amounts and status come from alfredpay's API. SEP-24 rows (MoneyGram) are
+    // mirrored from what the browser reports, so anyone could post one — they
+    // stay out of public figures until they are checked on-chain.
     prisma.rampTransaction.findMany({
-      where: { network: METRICS_NETWORK, completedAt: { not: null } },
+      where: { network: METRICS_NETWORK, ...VERIFIED_RAMP_FILTER },
       select: { direction: true, amountIn: true, amountOut: true },
     }),
   ]);
