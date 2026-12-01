@@ -3,6 +3,7 @@
 //
 //   npm run stellar:pools -- status                     read-only: balances, fee, quotes, pool and allowlist state
 //   npm run stellar:pools -- withdraw-shares [--shares 2]   sale.withdraw_tres → operator
+//   npm run stellar:pools -- claim-aqua                 open the AQUA trustline and claim AQUA sent to the operator before it existed
 //   npm run stellar:pools -- buy-aqua [--xlm <budget>]  buy the Aquarius creation fee in AQUA (XLM budget first, USDC for the rest)
 //   npm run stellar:pools -- soroswap-add               router.add_liquidity (creates the pair)
 //   npm run stellar:pools -- aquarius-init              router.init_standard_pool (pays the AQUA fee, returns the pool address)
@@ -267,6 +268,43 @@ async function quoteSendXlm(xlmStroops: bigint): Promise<PathQuote> {
   };
 }
 
+/**
+ * AQUA sent to the operator before it had a trustline does not arrive: wallets
+ * park it in a claimable balance. Opens the trustline and claims every such
+ * balance the operator can claim unconditionally, in one transaction.
+ */
+async function claimAqua() {
+  const bal = await classicBalances();
+  const { records } = await horizon.claimableBalances().claimant(operator).asset(AQUA).limit(50).call();
+  const claimable = records.filter((r) =>
+    r.claimants.some((c) => c.destination === operator && 'unconditional' in c.predicate && c.predicate.unconditional),
+  );
+  if (claimable.length === 0) {
+    console.log('No AQUA is waiting for the operator');
+    return;
+  }
+  const total = claimable.reduce((sum, r) => sum + unitsToStroops(r.amount), 0n);
+  for (const r of claimable) console.log(`claimable: ${r.amount} AQUA, sent by ${r.sponsor}, balance ${r.id}`);
+  console.log(
+    `after   : ${fmt((bal.aqua ?? 0n) + total)} AQUA${bal.aqua === null ? ' (opens the trustline, 0.5 XLM reserve)' : ''}`,
+  );
+
+  const builder = new TransactionBuilder(bal.account, {
+    fee: String(Number(BASE_FEE) * 100),
+    networkPassphrase: profile.networkPassphrase,
+  });
+  if (bal.aqua === null) builder.addOperation(Operation.changeTrust({ asset: AQUA }));
+  claimable.forEach((r) => builder.addOperation(Operation.claimClaimableBalance({ balanceId: r.id })));
+  const tx = builder.setTimeout(180).build();
+  if (!SEND || !signer) {
+    console.log('not sent — add --yes to send');
+    return;
+  }
+  tx.sign(signer);
+  const result = await horizon.submitTransaction(tx);
+  console.log(`sent      ${explorerTxUrl(asset!.network, result.hash)}`);
+}
+
 async function buyAqua() {
   const [bal, fee] = await Promise.all([classicBalances(), aquaFee()]);
   const missing = fee - (bal.aqua ?? 0n);
@@ -421,6 +459,7 @@ async function aquariusDeposit() {
 const COMMANDS: Record<string, () => Promise<void>> = {
   status,
   'withdraw-shares': withdrawShares,
+  'claim-aqua': claimAqua,
   'buy-aqua': buyAqua,
   'soroswap-add': soroswapAdd,
   'aquarius-init': aquariusInit,
