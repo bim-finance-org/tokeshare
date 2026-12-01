@@ -15,6 +15,7 @@ const MARKETPLACE_LINKS: FooterLink[] = [
 
 const INFORMATION_LINKS: FooterLink[] = [
   { href: '/partners', label: 'Partners' },
+  { href: '/stellar/metrics', label: 'Stellar metrics' },
   { href: '/terms-of-service', label: 'Terms of Service' },
   { href: '/privacy-policy', label: 'Privacy Policy' },
   { href: '/general-disclaimer', label: 'General Disclaimer' },
