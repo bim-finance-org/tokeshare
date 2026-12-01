@@ -441,9 +441,18 @@ Puis : adresses consignées dans `config/stellar-assets.ts`, dans
 
 | Aquarius `router.deposit` : 1 part + 50 USDC, après déploiement du registre `venues` | `aa1f7fe5053e904f779352d3351f7142897f815ac1512e8553822c3069cb0bd2` |
 
-Devis vérifiés sur les deux pools (0,5 USDC → 0,0098715 part) ; `find-path`
-d'Aquarius renvoie le pool. Reste : un échange de test réel dans chaque sens
-(`npm run stellar:pools -- swap`).
+`find-path` d'Aquarius renvoie le pool. Échanges de test par le compte opérateur
+(`npm run stellar:pools -- swap`), un dans chaque sens sur chaque pool :
+
+| Échange | Transaction |
+|---|---|
+| Soroswap : 0,5 USDC → 0,0098715 part | `7c7c8576ec8cda6e1c9e2c01779f663e8cf4a72f782856c3bf8f43bd00123ebc` |
+| Soroswap : 0,0098715 part → 0,4970256 USDC | `9f5f710267f431793763207ea382328c59841cbed2bf8e9477fe1d94e3566125` |
+| Aquarius : 0,5 USDC → 0,0098715 part | `f3b5213eb13ebbfc1b4b58815aca8c0623a6b5c18cbd544210ecc8a51c869873` |
+| Aquarius : 0,0098715 part → 0,4970182 USDC | `e81e815d60dce36220c2e35bc7a6094bbd6df110c37f17b75df6dedf9012aad1` |
+
+WS-C est terminé. Compte opérateur après coup : 36,09 USDC, 320,2 XLM,
+27 696,9 AQUA.
 
 Critères d'acceptation : les deux pools visibles sur stellar.expert avec leurs
 réserves ; un échange réussi par pool ; un échange vers une adresse non
