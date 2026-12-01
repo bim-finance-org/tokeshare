@@ -439,8 +439,11 @@ Puis : adresses consignées dans `config/stellar-assets.ts`, dans
 | Aquarius `init_standard_pool` : 300 000 AQUA payés, pool `CAEQUO3IEET7ETQKNTJBOM56YVBCJGEJRMMGDL3P57AIF2L2MVAOVS5N` | `d20088827cc2a46547965a8a00e6fc329312a0a0c78a396558b0bb39aed090b3` |
 | `token.allow_user(pool Aquarius)` | `3222469580d93f4e5845b1dcf9609a3a1a0a5d4cace235824fd16f906bedce2e` |
 
-Reste : `router.deposit` chez Aquarius (1 part + 50 USDC), une fois le registre
-`venues` déployé sur le site et sur le worker, puis les échanges de test.
+| Aquarius `router.deposit` : 1 part + 50 USDC, après déploiement du registre `venues` | `aa1f7fe5053e904f779352d3351f7142897f815ac1512e8553822c3069cb0bd2` |
+
+Devis vérifiés sur les deux pools (0,5 USDC → 0,0098715 part) ; `find-path`
+d'Aquarius renvoie le pool. Reste : un échange de test réel dans chaque sens
+(`npm run stellar:pools -- swap`).
 
 Critères d'acceptation : les deux pools visibles sur stellar.expert avec leurs
 réserves ; un échange réussi par pool ; un échange vers une adresse non
