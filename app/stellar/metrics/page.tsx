@@ -132,7 +132,7 @@ export default async function StellarMetricsPage() {
                     'bridge transfer',
                     'bridge transfers',
                   ),
-                  plural(data.metrics.totals.transactionBreakdown.rampOperations, 'fiat operation', 'fiat operations'),
+                  plural(data.metrics.totals.transactionBreakdown.rampOperations, 'bank payout', 'bank payouts'),
                 ].join(' · ')}
               />
               <StatTile
@@ -145,7 +145,7 @@ export default async function StellarMetricsPage() {
             <section aria-label="Other figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Figure label="Revenue distributed" value={usdc(data.metrics.totals.distributedUsdc)} />
               <Figure label="Bridged in with CCTP" value={usdc(data.metrics.totals.bridgedUsdc)} />
-              <Figure label="Fiat deposits & withdrawals" value={usdc(data.metrics.totals.rampedUsdc)} />
+              <Figure label="Bank payouts" value={usdc(data.metrics.totals.rampedUsdc)} />
               <Figure label="Liquidity in pools" value={usdc(data.metrics.totals.liquidityUsdc)} />
             </section>
 

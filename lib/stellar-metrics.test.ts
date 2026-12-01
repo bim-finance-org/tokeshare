@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 vi.mock('@/lib/redis', () => ({ getFromCache: vi.fn(), setCache: vi.fn() }));
 
-const { computeMetrics, nonInvestorAddresses, utcDay, METRIC_DEFINITIONS } = await import('./stellar-metrics');
+const { computeMetrics, nonInvestorAddresses, utcDay, METRIC_DEFINITIONS, VERIFIED_RAMP_FILTER } =
+  await import('./stellar-metrics');
 const { STELLAR_ASSETS } = await import('@/config/stellar-assets');
 
 // Every published figure must be recomputable from the chain, so the
@@ -178,5 +179,16 @@ describe('METRIC_DEFINITIONS', () => {
     for (const key of ['tvl', 'holders', 'transactions', 'volume'] as const) {
       expect(METRIC_DEFINITIONS[key].length).toBeGreaterThan(20);
     }
+  });
+});
+
+describe('VERIFIED_RAMP_FILTER', () => {
+  // SEP-24 rows are mirrored from the browser: a public figure must never count them.
+  it('only lets completed alfredpay payouts into public figures', () => {
+    expect(VERIFIED_RAMP_FILTER).toEqual({
+      provider: 'alfred',
+      payoutCurrency: { not: null },
+      completedAt: { not: null },
+    });
   });
 });
