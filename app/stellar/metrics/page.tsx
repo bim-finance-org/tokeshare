@@ -33,6 +33,8 @@ const log = getLogger('page:stellar-metrics');
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const usdc = (value: string) => `${number.format(Number(value))} USDC`;
 const plural = (count: number, one: string, many: string) => `${number.format(count)} ${count === 1 ? one : many}`;
+/** Public technical documentation, in the contracts repository. */
+const DOCS_URL = 'https://github.com/bim-finance-org/tokeshare-stellar-contracts/tree/master/docs/platform';
 const contractUrl = (id: string) => `https://stellar.expert/explorer/public/contract/${id}`;
 const short = (id: string) => `${id.slice(0, 6)}…${id.slice(-6)}`;
 
@@ -228,6 +230,19 @@ export default async function StellarMetricsPage() {
                 Updated {new Date(data.metrics.updatedAt).toLocaleString('en-US', { timeZone: 'UTC' })} UTC. The same
                 data is available as JSON at{' '}
                 <code className="rounded bg-color1 px-1.5 py-0.5">/api/stellar/metrics</code>.
+              </p>
+              <p className="mt-2 text-xs text-gray-500">
+                Architecture, integrations, the full API reference and these definitions are in the{' '}
+                <a
+                  href={DOCS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-color4 underline-offset-2 hover:underline"
+                >
+                  technical documentation
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+                .
               </p>
             </section>
           </>
