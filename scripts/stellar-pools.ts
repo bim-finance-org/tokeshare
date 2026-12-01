@@ -20,7 +20,6 @@
 // with --yes only. Mainnet only: the pools are for TFW_001.
 
 import {
-  Address,
   Asset,
   BASE_FEE,
   Contract,
@@ -31,7 +30,6 @@ import {
   TransactionBuilder,
   contract,
   rpc,
-  scValToNative,
   type xdr,
 } from '@stellar/stellar-sdk';
 import { getNetworkProfile } from '@/config/stellar';
@@ -77,6 +75,11 @@ if (!StrKey.isValidEd25519PublicKey(operator)) {
 if (SEND && !signer) throw new Error('--yes needs STELLAR_DISTRIBUTOR_ADMIN_SECRET');
 
 const fmt = (stroops: bigint) => stroopsToUnits(stroops);
+/** JSON for the console: bigints as decimal strings, byte arrays as hex. */
+const show = (value: unknown) =>
+  JSON.stringify(value, (_, v) =>
+    typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('hex') : v,
+  );
 
 // ---- contract calls --------------------------------------------------------
 
@@ -107,7 +110,12 @@ async function simulate(contractId: string, method: string, args: Record<string,
     .build();
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`${method} would fail: ${sim.error}`);
-  const value = sim.result ? scValToNative(sim.result.retval) : undefined;
+  // Functions declared as Result<T, Error> come back wrapped: a successful simulation always holds the Ok value.
+  const decoded: unknown = sim.result ? spec.funcResToNative(method, sim.result.retval) : undefined;
+  const value =
+    decoded && typeof (decoded as { unwrap?: unknown }).unwrap === 'function'
+      ? (decoded as { unwrap(): unknown }).unwrap()
+      : decoded;
   return { tx, sim: sim as rpc.Api.SimulateTransactionSuccessResponse, value };
 }
 
@@ -119,8 +127,8 @@ async function execute(label: string, contractId: string, method: string, args: 
   const { tx, sim, value } = await simulate(contractId, method, args);
   console.log(`\n${label}`);
   console.log(`  call      ${contractId}.${method}`);
-  console.log(`  arguments ${JSON.stringify(args, (_, v) => (typeof v === 'bigint' ? v.toString() : v))}`);
-  console.log(`  result    ${JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? v.toString() : v))}`);
+  console.log(`  arguments ${show(args)}`);
+  console.log(`  result    ${show(value)}`);
   console.log(`  fee       ≈ ${fmt(BigInt(sim.minResourceFee) + BigInt(INCLUSION_FEE))} XLM`);
   if (!SEND || !signer) {
     console.log('  simulated only — add --yes to send');
@@ -135,7 +143,6 @@ async function execute(label: string, contractId: string, method: string, args: 
 
 // ---- reads -----------------------------------------------------------------
 
-const tokenBalance = (tokenId: string, holder: string) => read<bigint>(tokenId, 'balance', { id: holder });
 const shareBalance = (holder: string) => read<bigint>(asset!.tokenId, 'balance', { account: holder });
 const isAllowed = (address: string) => read<boolean>(asset!.tokenId, 'allowed', { account: address });
 const salePrice = () => read<bigint>(asset!.saleId, 'price');
@@ -148,14 +155,11 @@ const sortedTokens = (): string[] =>
   );
 
 async function aquariusPools(): Promise<Array<{ index: Buffer; address: string }>> {
-  const pools = await read<Map<Buffer, string> | Record<string, string>>(aquarius!.routerAddress, 'get_pools', {
+  // Map<BytesN<32>, Address>, decoded by the contract interface as [index, address] pairs.
+  const pools = await read<Array<[Uint8Array, string]>>(aquarius!.routerAddress, 'get_pools', {
     tokens: sortedTokens(),
   });
-  const entries = pools instanceof Map ? [...pools.entries()] : Object.entries(pools ?? {});
-  return entries.map(([index, address]) => ({
-    index: Buffer.isBuffer(index) ? index : Buffer.from(String(index), 'hex'),
-    address: String(address),
-  }));
+  return (pools ?? []).map(([index, address]) => ({ index: Buffer.from(index), address }));
 }
 
 async function soroswapPairExists(): Promise<boolean> {
@@ -212,11 +216,22 @@ async function status() {
   console.log(`sale: ${fmt(saleStock)} shares in stock, price ${fmt(price)} USDC`);
   console.log(`Aquarius creation fee: ${fmt(fee)} AQUA`);
   const missing = fee - (bal.aqua ?? 0n);
-  if (missing > 0n) {
+  // The fee is paid once, when the pool is created.
+  if (missing > 0n && pools.length === 0) {
     const [inUsdc, inXlm] = await Promise.all([quoteReceive(USDC, missing), quoteReceive(Asset.native(), missing)]);
     console.log(`  ${fmt(missing)} AQUA to buy: ≈ ${inUsdc.sourceAmount} USDC, or ≈ ${inXlm.sourceAmount} XLM`);
   }
   console.log(`Soroswap pair ${soroswap!.poolAddress}: exists ${pairExists}, allowlisted ${pairAllowed}`);
+  if (pairExists) {
+    const [created, lp] = await Promise.all([
+      read<string>(SOROSWAP_FACTORY, 'get_pair', { token_a: asset!.tokenId, token_b: profile.pay.sacId }),
+      shareBalance(soroswap!.poolAddress),
+    ]);
+    console.log(
+      `  factory pair ${created === soroswap!.poolAddress ? 'matches the registry' : `is ${created}: NOT the registry address`}`,
+    );
+    console.log(`  holds ${fmt(lp)} ${asset!.symbol}`);
+  }
   console.log(`Aquarius router ${aquarius!.routerAddress}: allowlisted ${routerAllowed}`);
   if (pools.length === 0) console.log('Aquarius pool: none yet');
   for (const pool of pools) {
@@ -407,10 +422,9 @@ async function soroswapAdd() {
 async function aquariusInit() {
   const pools = await aquariusPools();
   if (pools.length > 0) throw new Error(`An Aquarius pool already exists for the pair: ${pools[0].address}`);
-  const [fee, held] = await Promise.all([
-    aquaFee(),
-    tokenBalance(Address.fromString(AQUA.contractId(profile.networkPassphrase)).toString(), operator),
-  ]);
+  // Read from Horizon: AQUA is a classic asset, its contract has no Wasm to read an interface from.
+  const [fee, bal] = await Promise.all([aquaFee(), classicBalances()]);
+  const held = bal.aqua ?? 0n;
   if (held < fee) throw new Error(`The creation fee is ${fmt(fee)} AQUA, the operator holds ${fmt(held)}`);
   const value = await execute(
     `Aquarius: create the standard pool (${AQUARIUS_FEE_BPS / 100} % fee), paying ${fmt(fee)} AQUA`,
@@ -418,7 +432,7 @@ async function aquariusInit() {
     'init_standard_pool',
     { user: operator, tokens: sortedTokens(), fee_fraction: AQUARIUS_FEE_BPS },
   );
-  const [, poolAddress] = value as [Buffer, string];
+  const [, poolAddress] = value as [Uint8Array, string];
   console.log(`\npool address: ${poolAddress}`);
   console.log('next: allow it on the token, put it in the venues registry (app and worker), redeploy, then deposit.');
 }

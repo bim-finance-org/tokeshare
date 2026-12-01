@@ -160,9 +160,9 @@ export const STELLAR_ASSETS: StellarAsset[] = [
       {
         type: 'aquarius',
         label: 'Aquarius',
-        // Unknown until the pool is created (router.init_standard_pool): set
-        // the env var, or paste the address here, before the pool is funded.
-        poolAddress: (process.env.NEXT_PUBLIC_STELLAR_MAINNET_TFW001_AQUARIUS_POOL ?? '').trim(),
+        // Standard pool USDC/TFW_001, 0.30 % fee, created 2026-12-01
+        // (router.init_standard_pool, tx d2008882…90b3).
+        poolAddress: 'CAEQUO3IEET7ETQKNTJBOM56YVBCJGEJRMMGDL3P57AIF2L2MVAOVS5N',
         // Every swap goes user → router → pool and back: the router holds the
         // token on the way in and on the way out.
         routerAddress: 'CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK',
