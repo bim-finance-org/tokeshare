@@ -20,7 +20,8 @@
     "sdp:secrets": "tsx scripts/sdp-secrets.ts",
     "alfred": "tsx --env-file=.env.local scripts/alfred.ts",
     "cctp": "tsx --env-file=.env.local scripts/cctp.ts",
-    "stellar:ttl": "tsx --env-file=.env.local scripts/stellar-ttl.ts"
+    "stellar:ttl": "tsx --env-file=.env.local scripts/stellar-ttl.ts",
+    "stellar:pools": "tsx --env-file=.env.local scripts/stellar-pools.ts"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^1.9.5",
