@@ -64,13 +64,15 @@ model StellarHolder {
   @@id([assetSlug, address])
 }
 
-/// Buys/sells inferred from token transfers where the sale contract is one
-/// leg, with the USDC leg matched by transaction hash (D7: the sale contract
-/// emits no events of its own).
+/// Buys/sells inferred from token transfers where the sale contract or a
+/// liquidity pool is one leg, with the USDC leg matched by transaction hash
+/// (the sale contract emits no events of its own). `venue` says where the
+/// trade executed.
 model StellarTrade {
   eventId   String   @id
   network   String
   assetSlug String
+  venue     String   @default("sale") // sale | soroswap | aquarius
   kind      String // buy | sell
   address   String
   shares    BigInt
@@ -81,6 +83,22 @@ model StellarTrade {
 
   @@index([assetSlug, at])
   @@index([address])
+}
+
+/// Reserves of a secondary-market pool, re-read from the chain by the indexer
+/// after each pass. One row per pool of the venues registry.
+model StellarPoolState {
+  assetSlug   String
+  venue       String // soroswap | aquarius
+  network     String
+  poolAddress String
+  /// Shares of the asset held by the pool, in base units.
+  shares      BigInt
+  /// Payment asset (USDC) held by the pool, in base units.
+  pay         BigInt
+  updatedAt   DateTime @updatedAt
+
+  @@id([assetSlug, venue])
 }
 
 /// One distribution round, mirrored from the distributor contract. Created by

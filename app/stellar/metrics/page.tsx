@@ -11,6 +11,7 @@ import { ExternalLink } from 'lucide-react';
 import MarketplaceHero from '@/components/shared/MarketplaceHero';
 import StellarMetricsCharts from '@/components/features/stellar/StellarMetricsCharts';
 import { getNetworkProfile } from '@/config/stellar';
+import { getStellarAsset } from '@/config/stellar-assets';
 import { getLogger } from '@/lib/logger';
 import {
   getMetricsHistory,
@@ -114,7 +115,7 @@ export default async function StellarMetricsPage() {
               <StatTile
                 label="Total value locked"
                 value={usdc(data.metrics.totals.tvlUsdc)}
-                note={`Held by investors, out of ${usdc(data.metrics.totals.tokenizedValueUsdc)} tokenized.`}
+                note={`${usdc(data.metrics.totals.investorHoldingsUsdc)} held by investors and ${usdc(data.metrics.totals.liquidityUsdc)} in liquidity pools, out of ${usdc(data.metrics.totals.tokenizedValueUsdc)} tokenized.`}
               />
               <StatTile
                 label="Holders"
@@ -138,7 +139,7 @@ export default async function StellarMetricsPage() {
               <StatTile
                 label="Trading volume"
                 value={usdc(data.metrics.totals.volumeUsdc)}
-                note="USDC exchanged in purchases and buybacks of shares."
+                note="USDC exchanged in purchases, buybacks and pool swaps."
               />
             </section>
 
@@ -202,6 +203,15 @@ export default async function StellarMetricsPage() {
                 {data.metrics.assets.flatMap((asset) => [
                   <ContractRow key={`${asset.slug}-token`} label={`${asset.symbol} token`} id={asset.tokenId} />,
                   <ContractRow key={`${asset.slug}-sale`} label={`${asset.symbol} sale`} id={asset.saleId} />,
+                  ...(getStellarAsset(asset.slug)?.venues ?? [])
+                    .filter((venue) => venue.poolAddress)
+                    .map((venue) => (
+                      <ContractRow
+                        key={`${asset.slug}-${venue.type}`}
+                        label={`${asset.symbol} / USDC pool on ${venue.label}`}
+                        id={venue.poolAddress}
+                      />
+                    )),
                 ])}
                 {distributorId && <ContractRow label="Revenue distributor" id={distributorId} />}
               </ul>
@@ -213,6 +223,7 @@ export default async function StellarMetricsPage() {
                 {(
                   [
                     ['Total value locked', METRIC_DEFINITIONS.tvl],
+                    ['Liquidity in pools', METRIC_DEFINITIONS.liquidity],
                     ['Tokenized value', METRIC_DEFINITIONS.tokenizedValue],
                     ['Holders', METRIC_DEFINITIONS.holders],
                     ['Transactions', METRIC_DEFINITIONS.transactions],
