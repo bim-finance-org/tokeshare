@@ -50,6 +50,11 @@ export interface StellarVenue {
   label: string;
   /** Pool contract holding the reserves. Empty until the pool exists. */
   poolAddress: string;
+  /**
+   * Aquarius only: the pool's index in the router (32 bytes, hex), which the
+   * router's `swap` takes alongside the token pair. Read from `get_pools`.
+   */
+  poolIndex?: string;
   /** Router contract swaps are sent to. */
   routerAddress: string;
   /**
@@ -163,6 +168,7 @@ export const STELLAR_ASSETS: StellarAsset[] = [
         // Standard pool USDC/TFW_001, 0.30 % fee, created 2026-12-01
         // (router.init_standard_pool, tx d2008882…90b3).
         poolAddress: 'CAEQUO3IEET7ETQKNTJBOM56YVBCJGEJRMMGDL3P57AIF2L2MVAOVS5N',
+        poolIndex: '9ac7a9cde23ac2ada11105eeaa42e43c2ea8332ca0aa8f41f58d7160274d718e',
         // Every swap goes user → router → pool and back: the router holds the
         // token on the way in and on the way out.
         routerAddress: 'CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK',
