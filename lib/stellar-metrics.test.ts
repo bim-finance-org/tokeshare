@@ -30,7 +30,7 @@ const asset = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const empty = { holders: [], trades: [], payments: [], bridged: [], ramps: [] };
+const empty = { holders: [], trades: [], pools: [], payments: [], bridged: [], ramps: [] };
 
 describe('computeMetrics', () => {
   it('counts only investors as holders and only their shares in the TVL', () => {
@@ -92,9 +92,9 @@ describe('computeMetrics', () => {
       ...empty,
       assets: [asset()],
       trades: [
-        { assetSlug: 'tfw001', kind: 'buy', usdc: 50n * USDC },
-        { assetSlug: 'tfw001', kind: 'sell', usdc: (475n * USDC) / 10n },
-        { assetSlug: 'tfw001', kind: 'buy', usdc: null }, // USDC leg not indexed yet
+        { assetSlug: 'tfw001', kind: 'buy', address: 'GALICE', usdc: 50n * USDC },
+        { assetSlug: 'tfw001', kind: 'sell', address: 'GALICE', usdc: (475n * USDC) / 10n },
+        { assetSlug: 'tfw001', kind: 'buy', address: 'GBOB', usdc: null }, // USDC leg not indexed yet
       ],
       payments: [
         { assetSlug: 'tfw001', amount: 1n * USDC },
@@ -124,12 +124,51 @@ describe('computeMetrics', () => {
     expect(values).toMatchObject({ transactions: 8, volume: (975n * USDC) / 10n, distributed: 3n * USDC });
   });
 
+  it('adds what the pools hold to the TVL: their USDC plus their shares at the share price', () => {
+    const { metrics, values } = computeMetrics({
+      ...empty,
+      assets: [asset()],
+      holders: [
+        { assetSlug: 'tfw001', address: POOL, balance: 1n * SHARE }, // counted through the pool reserves, not as a holder
+        { assetSlug: 'tfw001', address: 'GALICE', balance: SHARE / 2n },
+      ],
+      pools: [
+        { assetSlug: 'tfw001', shares: 1n * SHARE, pay: 50n * USDC },
+        { assetSlug: 'tfw001', shares: SHARE / 2n, pay: 100n * USDC },
+        { assetSlug: 'tres', shares: 9n * SHARE, pay: 9n * USDC }, // not a published asset
+      ],
+    });
+
+    // Pools: (50 + 1 × 50) + (100 + 0.5 × 50) = 225. Investors: 0.5 × 50 = 25.
+    expect(metrics.totals).toMatchObject({ liquidityUsdc: '225', investorHoldingsUsdc: '25', tvlUsdc: '250' });
+    expect(metrics.totals.holders).toBe(1);
+    expect(metrics.assets[0]).toMatchObject({ liquidityUsdc: '225', tvlUsdc: '250', holders: 1 });
+    expect(values.tvl).toBe(250n * USDC);
+  });
+
+  it("counts pool swaps like sale trades, and leaves out the operator's own trades", () => {
+    const { metrics } = computeMetrics({
+      ...empty,
+      assets: [asset()],
+      trades: [
+        { assetSlug: 'tfw001', kind: 'buy', address: 'GALICE', usdc: 50n * USDC }, // sale
+        { assetSlug: 'tfw001', kind: 'sell', address: 'GBOB', usdc: 5n * USDC }, // pool swap
+        { assetSlug: 'tfw001', kind: 'buy', address: OPERATOR, usdc: USDC / 2n }, // pool test by the operator
+        { assetSlug: 'tfw001', kind: 'sell', address: OPERATOR, usdc: USDC / 2n },
+      ],
+    });
+
+    expect(metrics.totals.transactionBreakdown.trades).toBe(2);
+    expect(metrics.totals.volumeUsdc).toBe('55');
+    expect(metrics.assets[0]).toMatchObject({ trades: 2, volumeUsdc: '55' });
+  });
+
   it('ignores rows of assets that are not published', () => {
     const { metrics } = computeMetrics({
       ...empty,
       assets: [asset()],
       holders: [{ assetSlug: 'tres', address: 'GALICE', balance: SHARE }],
-      trades: [{ assetSlug: 'tres', kind: 'buy', usdc: 10n * USDC }],
+      trades: [{ assetSlug: 'tres', kind: 'buy', address: 'GALICE', usdc: 10n * USDC }],
       payments: [{ assetSlug: 'tres', amount: USDC }],
     });
     expect(metrics.totals).toMatchObject({

@@ -491,6 +491,23 @@ Branche : `feat/stellar-indexer-venues`.
 Critères d'acceptation : un échange de test apparaît dans `activity` avec le
 bon lieu et le bon montant USDC en moins de deux minutes.
 
+**Réalisation (2026-12-02).** Les échanges sont reconnus à partir des seuls
+transferts de tokens, sans décoder les événements propres à chaque protocole :
+dans une transaction, si des parts sortent du pool et que des USDC y entrent,
+c'est un achat ; l'inverse est une vente ; les deux dans le même sens, c'est un
+dépôt ou un retrait de liquidité, donc pas un échange
+(`workers/stellar-indexer/pool-trades.ts`). Les réserves sont relues sur la
+chaîne après chaque passe plutôt que reconstruites depuis les événements.
+
+Constat qui corrige le WS-0 : sur un échange simple (un seul pool), Aquarius
+transfère **directement entre l'utilisateur et le pool**, comme Soroswap. Le
+router ne détient les tokens que dans un échange à plusieurs sauts. Son
+autorisation sur le token reste nécessaire pour ce cas et ne gêne pas.
+
+Vérifié en rejouant les ledgers du 2026-12-01 sur une base jetable : les quatre
+échanges de test ressortent avec le bon lieu, le bon sens et le bon montant ;
+les deux dépôts de liquidité ne sont pas pris pour des ventes.
+
 ### WS-F · Tableau de métriques public
 
 Branche : `feat/stellar-metrics`.

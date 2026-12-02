@@ -24,7 +24,7 @@ const log = getLogger('stellar-metrics');
 
 export const METRICS_NETWORK: StellarNetwork = 'mainnet';
 const STROOPS = 10_000_000n;
-const CACHE_KEY = 'stellar:metrics:v1';
+const CACHE_KEY = 'stellar:metrics:v2';
 const CACHE_SECONDS = 60;
 
 /** What each published figure means. Shown on the page and returned by the API. */
@@ -34,9 +34,12 @@ export const METRIC_DEFINITIONS = {
     'Total value of the assets tokenized on Stellar: every share issued × current share price, sold or not.',
   holders:
     'Distinct addresses holding a positive balance of at least one asset, excluding the sale contracts, the operator account and liquidity pools.',
+  liquidity:
+    'What the secondary-market pools hold: their USDC, plus their shares at the current share price. Read from the pool contracts.',
   transactions:
-    'On-chain operations indexed by the platform: primary purchases and buybacks, revenue payments to holders, USDC bridged in with CCTP, and bank payouts completed through alfredpay.',
-  volume: 'USDC that changed hands in purchases and buybacks of shares.',
+    'On-chain operations indexed by the platform: primary purchases and buybacks, swaps on the secondary-market pools, revenue payments to holders, USDC bridged in with CCTP, and bank payouts completed through alfredpay. Trades made by the operator account are not counted.',
+  volume:
+    'USDC that changed hands in purchases and buybacks of shares and in swaps on the secondary-market pools. Trades made by the operator account are not counted.',
   distributed:
     'USDC of revenue paid to holders, through the Stellar Disbursement Platform or the distributor contract.',
 } as const;
@@ -58,7 +61,10 @@ export interface MetricsInput {
     nonInvestors: string[];
   }[];
   holders: { assetSlug: string; address: string; balance: bigint }[];
-  trades: { assetSlug: string; kind: string; usdc: bigint | null }[];
+  /** Trades on the sale contract and on the pools. `address` is the investor's side. */
+  trades: { assetSlug: string; kind: string; address: string; usdc: bigint | null }[];
+  /** Reserves of the secondary-market pools. */
+  pools: { assetSlug: string; shares: bigint; pay: bigint }[];
   /** Paid revenue lines (SDP payments and distributor entries), one per payment. */
   payments: { assetSlug: string; amount: bigint }[];
   /** CCTP transfers minted on Stellar; amounts in 6-decimals USDC units. */
@@ -79,7 +85,10 @@ export interface AssetMetrics {
   /** Shares held by investors (whole-share decimal string). */
   sharesHeld: string;
   holders: number;
+  /** Investor holdings plus pool liquidity. */
   tvlUsdc: string;
+  /** Part of the TVL held in liquidity pools. */
+  liquidityUsdc: string;
   tokenizedValueUsdc: string;
   trades: number;
   volumeUsdc: string;
@@ -135,6 +144,9 @@ export function computeMetrics(input: MetricsInput): {
   const investors = new Set<string>();
   let holdings = 0n;
   let tokenized = 0n;
+  let liquidity = 0n;
+  let tradeCount = 0;
+  let volume = 0n;
 
   const assets: AssetMetrics[] = input.assets.map((asset) => {
     const excluded = new Set(asset.nonInvestors);
@@ -142,12 +154,21 @@ export function computeMetrics(input: MetricsInput): {
     for (const row of rows) investors.add(row.address);
 
     const shares = sum(rows.map((r) => r.balance));
-    const tvl = valueOf(shares, asset.price);
+    const held = valueOf(shares, asset.price);
     const tokenizedValue = BigInt(asset.totalShares) * asset.price;
-    holdings += tvl;
+    // A pool holds USDC and shares; both are value locked on the platform.
+    const pooled = sum(
+      input.pools.filter((p) => p.assetSlug === asset.slug).map((p) => p.pay + valueOf(p.shares, asset.price)),
+    );
+    holdings += held;
     tokenized += tokenizedValue;
+    liquidity += pooled;
 
-    const trades = input.trades.filter((t) => t.assetSlug === asset.slug);
+    // The operator trades to seed and test the pools: that is not market activity.
+    const trades = input.trades.filter((t) => t.assetSlug === asset.slug && !excluded.has(t.address));
+    const assetVolume = sum(trades.map((t) => t.usdc ?? 0n));
+    tradeCount += trades.length;
+    volume += assetVolume;
     const payments = input.payments.filter((p) => p.assetSlug === asset.slug);
     return {
       slug: asset.slug,
@@ -158,10 +179,11 @@ export function computeMetrics(input: MetricsInput): {
       totalShares: asset.totalShares,
       sharesHeld: stroopsToUnits(shares),
       holders: rows.length,
-      tvlUsdc: stroopsToUnits(tvl),
+      tvlUsdc: stroopsToUnits(held + pooled),
+      liquidityUsdc: stroopsToUnits(pooled),
       tokenizedValueUsdc: stroopsToUnits(tokenizedValue),
       trades: trades.length,
-      volumeUsdc: stroopsToUnits(sum(trades.map((t) => t.usdc ?? 0n))),
+      volumeUsdc: stroopsToUnits(assetVolume),
       distributions: payments.length,
       distributedUsdc: stroopsToUnits(sum(payments.map((p) => p.amount))),
       tokenId: asset.tokenId,
@@ -170,19 +192,14 @@ export function computeMetrics(input: MetricsInput): {
   });
 
   const known = new Set(input.assets.map((a) => a.slug));
-  const trades = input.trades.filter((t) => known.has(t.assetSlug));
   const payments = input.payments.filter((p) => known.has(p.assetSlug));
-  const volume = sum(trades.map((t) => t.usdc ?? 0n));
   const distributed = sum(payments.map((p) => p.amount));
   // CCTP amounts carry 6 decimals; Stellar USDC has 7.
   const bridged = sum(input.bridged.map((b) => b.amount)) * 10n;
   const ramped = sum(input.ramps.map((r) => r.usdc));
-  // Pool reserves are not indexed yet (tranche 3, WS-E): liquidity stays at
-  // zero until they are, rather than being estimated.
-  const liquidity = 0n;
   const tvl = holdings + liquidity;
   const breakdown = {
-    trades: trades.length,
+    trades: tradeCount,
     distributions: payments.length,
     bridgeTransfers: input.bridged.length,
     rampOperations: input.ramps.length,
@@ -278,12 +295,16 @@ export async function loadMetricsInput(): Promise<MetricsInput> {
   const assets = metricsAssets();
   const slugs = assets.map((a) => a.slug);
 
-  const [prices, holders, trades, entries, sdpPayouts, bridged, ramps] = await Promise.all([
+  const [prices, holders, trades, pools, entries, sdpPayouts, bridged, ramps] = await Promise.all([
     Promise.all(assets.map(sharePrice)),
     prisma.stellarHolder.findMany({ where: { assetSlug: { in: slugs }, balance: { gt: 0n } } }),
     prisma.stellarTrade.findMany({
       where: { assetSlug: { in: slugs }, network: METRICS_NETWORK },
-      select: { assetSlug: true, kind: true, usdc: true },
+      select: { assetSlug: true, kind: true, address: true, usdc: true },
+    }),
+    prisma.stellarPoolState.findMany({
+      where: { assetSlug: { in: slugs }, network: METRICS_NETWORK },
+      select: { assetSlug: true, shares: true, pay: true },
     }),
     // Distributor payments, pushed or claimed.
     prisma.distributionEntry.findMany({
@@ -323,6 +344,7 @@ export async function loadMetricsInput(): Promise<MetricsInput> {
     })),
     holders,
     trades,
+    pools,
     payments: [
       ...entries.map((e) => ({ assetSlug: e.cycle.assetSlug, amount: e.amount })),
       ...sdpPayouts.map((p) => ({ assetSlug: p.round.assetSlug, amount: p.amount })),

@@ -5,7 +5,8 @@
 // Amounts are stroops (7 decimals) serialized as decimal strings: BigInt does
 // not survive JSON, and strings keep full precision for the client.
 
-import { getStellarAsset, isAssetConfigured, STELLAR_ASSETS } from '@/config/stellar-assets';
+import { getStellarAsset, getVenueSlots, isAssetConfigured, STELLAR_ASSETS } from '@/config/stellar-assets';
+import { poolSharePrice } from '@/lib/stellar-swap/quote';
 import { prisma } from '@/lib/prisma';
 import { countRound } from '@/lib/stellar-round-state';
 
@@ -95,12 +96,16 @@ export async function getAssetHolders(slug: string) {
     where: { assetSlug: slug, balance: { gt: 0n } },
     orderBy: { balance: 'desc' },
   });
+  const slots = asset ? getVenueSlots(asset) : [];
   return holders.map((h) => ({
     address: h.address,
     balance: str(h.balance),
     // The sale contract's balance is unsold inventory, not an investor —
     // flagged so UIs and the snapshot console can set it apart.
     isSaleInventory: h.address === asset?.saleId,
+    // A liquidity pool (or a custodial router) holds shares for a venue: not
+    // an investor either, and never paid revenue. Null for everyone else.
+    venue: slots.find((slot) => slot.address === h.address)?.venue ?? null,
     updatedAt: h.updatedAt.toISOString(),
   }));
 }
@@ -114,6 +119,8 @@ export async function getAssetActivity(slug: string, limit: number) {
   });
   return trades.map((t) => ({
     kind: t.kind,
+    // Where the trade executed: `sale`, `soroswap` or `aquarius`.
+    venue: t.venue,
     address: t.address,
     shares: str(t.shares),
     usdc: str(t.usdc),
@@ -121,6 +128,34 @@ export async function getAssetActivity(slug: string, limit: number) {
     ledger: t.ledger,
     at: t.at.toISOString(),
   }));
+}
+
+/**
+ * Secondary-market pools of one asset: what each holds and the share price
+ * that follows from it, as last read from the chain by the indexer.
+ */
+export async function getAssetPools(slug: string) {
+  const asset = getStellarAsset(slug);
+  const states = await prisma.stellarPoolState.findMany({ where: { assetSlug: slug } });
+  return (asset?.venues ?? [])
+    .filter((venue) => venue.poolAddress)
+    .map((venue) => {
+      const state = states.find((s) => s.venue === venue.type && s.poolAddress === venue.poolAddress);
+      const price = state ? poolSharePrice({ shares: state.shares, pay: state.pay }) : null;
+      return {
+        venue: venue.type,
+        label: venue.label,
+        poolAddress: venue.poolAddress,
+        routerAddress: venue.routerAddress,
+        feeBps: venue.feeBps,
+        // Null until the indexer has read the pool once.
+        shares: str(state?.shares),
+        usdc: str(state?.pay),
+        // USDC base units per whole share; null for an empty or unread pool.
+        price: str(price),
+        updatedAt: state?.updatedAt.toISOString() ?? null,
+      };
+    });
 }
 
 // ---- per-investor views ----------------------------------------------------
