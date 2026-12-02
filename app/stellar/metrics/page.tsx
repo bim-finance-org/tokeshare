@@ -11,6 +11,7 @@ import { ExternalLink } from 'lucide-react';
 import MarketplaceHero from '@/components/shared/MarketplaceHero';
 import StellarMetricsCharts from '@/components/features/stellar/StellarMetricsCharts';
 import { getNetworkProfile } from '@/config/stellar';
+import { getStellarAsset } from '@/config/stellar-assets';
 import { getLogger } from '@/lib/logger';
 import {
   getMetricsHistory,
@@ -202,6 +203,15 @@ export default async function StellarMetricsPage() {
                 {data.metrics.assets.flatMap((asset) => [
                   <ContractRow key={`${asset.slug}-token`} label={`${asset.symbol} token`} id={asset.tokenId} />,
                   <ContractRow key={`${asset.slug}-sale`} label={`${asset.symbol} sale`} id={asset.saleId} />,
+                  ...(getStellarAsset(asset.slug)?.venues ?? [])
+                    .filter((venue) => venue.poolAddress)
+                    .map((venue) => (
+                      <ContractRow
+                        key={`${asset.slug}-${venue.type}`}
+                        label={`${asset.symbol} / USDC pool on ${venue.label}`}
+                        id={venue.poolAddress}
+                      />
+                    )),
                 ])}
                 {distributorId && <ContractRow label="Revenue distributor" id={distributorId} />}
               </ul>
