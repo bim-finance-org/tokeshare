@@ -11,16 +11,10 @@
 // throttled by the rate limit.
 
 import { NextResponse } from 'next/server';
-import {
-  Address,
-  FeeBumpTransaction,
-  Keypair,
-  Transaction,
-  TransactionBuilder,
-} from '@stellar/stellar-sdk';
+import { Address, FeeBumpTransaction, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { getNetworkProfile, type StellarNetwork } from '@/config/stellar';
 import { getLogger } from '@/lib/logger';
-import { submitSignedXdr } from '@/lib/stellar';
+import { sponsorAndSubmit } from '@/lib/stellar-sponsor';
 import { rateLimit, rateLimitHeaders } from '@/lib/ratelimit';
 import { errorMessage } from '@/lib/error-message';
 
@@ -76,25 +70,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const sponsorSecret = process.env.STELLAR_FEE_SPONSOR_SECRET;
-    let outgoing = body.signedXdr;
-    if (sponsorSecret) {
-      const sponsor = Keypair.fromSecret(sponsorSecret);
-      // Total outer fee = baseFee × (inner ops + 1); matching the inner fee
-      // per op doubles it — ample headroom, and only consumed resources are
-      // actually charged.
-      const bump = TransactionBuilder.buildFeeBumpTransaction(
-        sponsor,
-        inner.fee,
-        inner,
-        profile.networkPassphrase,
-      );
-      bump.sign(sponsor);
-      outgoing = bump.toXDR();
-    }
     // Without a sponsor configured the holder's own fee applies — the claim
     // still works for wallets that hold XLM.
-    const hash = await submitSignedXdr(profile, outgoing);
+    const hash = await sponsorAndSubmit(profile, inner);
     return NextResponse.json({ hash });
   } catch (error) {
     log.error('sponsored submit failed', error);

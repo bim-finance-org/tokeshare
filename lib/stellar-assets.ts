@@ -32,7 +32,7 @@ const INCLUSION_FEE = '100000';
 
 // ---- generic read-only contract call (via simulation) ----------------------
 
-async function simulateCall(
+export async function simulateCall(
   profile: StellarNetworkProfile,
   contractId: string,
   method: string,

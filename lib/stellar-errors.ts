@@ -34,3 +34,21 @@ export function parseContractError(error: unknown): string | undefined {
 export function toReadableStellarError(error: unknown): string {
   return parseContractError(error) ?? errorMessage(error);
 }
+
+// Token errors a swap can run into. The sale's codes are left out on purpose:
+// a pool reuses small numbers for its own errors.
+const TOKEN_ERROR_CODES = new Set([113, 114, 302, 303, 1000]);
+
+/**
+ * Readable message for a failed pool swap. A simulation error names the
+ * contract that raised it: a token error is translated, anything raised by the
+ * pool or its router is reported as a rejected swap with its code.
+ */
+export function toReadableSwapError(error: unknown, tokenId: string): string {
+  const message = errorMessage(error, '');
+  const raised = message.match(/contract:(C[A-Z2-7]{55})[^\n]*?Error\(Contract,\s*#(\d+)\)/);
+  const code = Number((raised ?? message.match(/Error\(Contract,\s*#(\d+)\)/))?.at(-1));
+  if (Number.isNaN(code)) return errorMessage(error);
+  if (raised?.[1] === tokenId && TOKEN_ERROR_CODES.has(code)) return CONTRACT_ERROR_MESSAGES[code];
+  return `The pool rejected the swap (error #${code}). The price may have moved beyond your tolerance: check the quote and try again.`;
+}
