@@ -107,6 +107,33 @@ describe('session cookie', () => {
     expect(session.readSession(request(`${session.SESSION_COOKIE}=${encodeURIComponent(expired)}`))).toBeNull();
   });
 
+  it('rejects a token built from the public challenge of another address', () => {
+    // Anyone can request a challenge for any address. Its HMAC must never be
+    // usable as a session HMAC, or the cookie could be forged without a signature.
+    const victim = Keypair.random().publicKey();
+    const tx = TransactionBuilder.fromXDR(session.buildChallengeXdr(profile, victim), profile.networkPassphrase);
+    if (tx instanceof FeeBumpTransaction) throw new Error('challenge must be a plain transaction');
+    const op = tx.operations[0];
+    if (op?.type !== 'manageData' || !op.value) throw new Error('challenge must carry a manageData value');
+
+    const forged = `${victim}.${new TextDecoder().decode(op.value)}`;
+    expect(session.readSession(request(`${session.SESSION_COOKIE}=${encodeURIComponent(forged)}`))).toBeNull();
+  });
+
+  it('rejects a session token replayed as a challenge value', () => {
+    const keypair = Keypair.random();
+    const [, exp, digest] = session.issueSession(keypair.publicKey()).token.split('.');
+    const replayed = new TransactionBuilder(new Account(keypair.publicKey(), '-1'), {
+      fee: '100',
+      networkPassphrase: profile.networkPassphrase,
+    })
+      .addOperation(Operation.manageData({ name: 'tokeshare alfred-auth', value: `${exp}.${digest}` }))
+      .setTimeout(300)
+      .build();
+    replayed.sign(keypair);
+    expect(session.verifyChallenge(profile, replayed.toXDR(), keypair.publicKey())).toBeNull();
+  });
+
   it('rejects a missing cookie', () => {
     expect(session.readSession(new Request('https://tokeshare.test'))).toBeNull();
     expect(session.readSession(request('other=1'))).toBeNull();
