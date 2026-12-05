@@ -26,10 +26,17 @@ function secret(): string {
   return value;
 }
 
-const mac = (payload: string): string => createHmac('sha256', secret()).update(payload).digest('hex').slice(0, 32);
+// The challenge is handed to anyone who asks, for any address, while the
+// session is the proof that a wallet signed it. Both are HMACs over
+// `<address>.<expiry>`, so each is computed under its own label: without it a
+// challenge value is a valid session token and the signature can be skipped.
+type MacDomain = 'challenge' | 'session';
 
-const macMatches = (payload: string, expected: string): boolean => {
-  const actual = Buffer.from(mac(payload), 'utf8');
+const mac = (domain: MacDomain, payload: string): string =>
+  createHmac('sha256', secret()).update(`alfred-${domain}:${payload}`).digest('hex').slice(0, 32);
+
+const macMatches = (domain: MacDomain, payload: string, expected: string): boolean => {
+  const actual = Buffer.from(mac(domain, payload), 'utf8');
   const given = Buffer.from(expected, 'utf8');
   return actual.length === given.length && timingSafeEqual(actual, given);
 };
@@ -39,7 +46,7 @@ const now = (): number => Math.floor(Date.now() / 1000);
 // ---- challenge -------------------------------------------------------------
 
 /** manageData value: `<expiry>.<mac>`, ≤ 64 bytes as the protocol requires. */
-const challengeValue = (address: string, exp: number): string => `${exp}.${mac(`${address}.${exp}`)}`;
+const challengeValue = (address: string, exp: number): string => `${exp}.${mac('challenge', `${address}.${exp}`)}`;
 
 /** Unsigned challenge for `address`, to be signed by the connected wallet. */
 export function buildChallengeXdr(profile: StellarNetworkProfile, address: string): string {
@@ -75,7 +82,7 @@ export function verifyChallenge(profile: StellarNetworkProfile, signedXdr: strin
   const [rawExp, digest] = value.split('.');
   const exp = Number(rawExp);
   if (!Number.isFinite(exp) || !digest || exp < now()) return null;
-  if (!macMatches(`${address}.${exp}`, digest)) return null;
+  if (!macMatches('challenge', `${address}.${exp}`, digest)) return null;
 
   try {
     const keypair = Keypair.fromPublicKey(address);
@@ -96,7 +103,7 @@ export interface IssuedSession {
 
 export function issueSession(address: string): IssuedSession {
   const exp = now() + SESSION_TTL_SECONDS;
-  return { token: `${address}.${exp}.${mac(`${address}.${exp}`)}`, maxAge: SESSION_TTL_SECONDS };
+  return { token: `${address}.${exp}.${mac('session', `${address}.${exp}`)}`, maxAge: SESSION_TTL_SECONDS };
 }
 
 /** Address proven by the session cookie, or null when absent/expired/forged. */
@@ -109,7 +116,7 @@ export function readSession(request: Request): string | null {
   const [address, rawExp, digest] = decodeURIComponent(match[1]).split('.');
   const exp = Number(rawExp);
   if (!address || !Number.isFinite(exp) || !digest || exp < now()) return null;
-  if (!macMatches(`${address}.${exp}`, digest)) return null;
+  if (!macMatches('session', `${address}.${exp}`, digest)) return null;
   return address;
 }
 
